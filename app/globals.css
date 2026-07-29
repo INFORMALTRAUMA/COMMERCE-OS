@@ -1,26 +1,834 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
+@custom-variant dark (&:is(.dark *));
+
+/**
+ * Commerce OS design tokens — "Plan, Light, Weight" (docs/design-direction.md).
+ * Never hardcode colours in components — use these tokens.
+ *
+ * Ground is warm-neutral paper, not grey. Primary is ink, not a colour: a
+ * near-black action reads premium in every vertical, never fights merchant
+ * photography, and cannot be got wrong. Colour is spent on state only, plus a
+ * merchant accent where they opt into one.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Ground and ink */
+  --background: #fbfaf8;
+  --surface: #ffffff;
+  --surface-muted: #f2f0ed;
+  --text-primary: #1c1917;
+  /* 6.71:1 on --surface-muted, which is where secondary text actually sits. */
+  --text-secondary: #57534e;
+  --border: #e7e3de;
+  /* Hairline for dividing rules. A border means "this is an input". */
+  --rule: #e7e3de;
+  --primary: #1c1917;
+  --primary-hover: #38332f;
+  /* State colours, each ≥4.5:1 on paper */
+  --success: #15803d;
+  --warning: #a16207;
+  --error: #b42318;
+  --info: #0e7490;
+
+  /* shadcn semantic mapping → Commerce OS tokens */
+  --foreground: var(--text-primary);
+  --card: var(--surface);
+  --card-foreground: var(--text-primary);
+  --popover: var(--surface);
+  --popover-foreground: var(--text-primary);
+  --primary-foreground: #fbfaf8;
+  --secondary: var(--surface-muted);
+  --secondary-foreground: var(--text-primary);
+  --muted: var(--surface-muted);
+  --muted-foreground: var(--text-secondary);
+  --accent: var(--surface-muted);
+  --accent-foreground: var(--text-primary);
+  --destructive: var(--error);
+  --input: var(--border);
+  --ring: var(--primary);
+
+  --chart-1: var(--primary);
+  --chart-2: var(--success);
+  --chart-3: var(--warning);
+  --chart-4: var(--info);
+  --chart-5: var(--text-secondary);
+
+  /* Radius scale — soft, approachable (UI Context) */
+  --radius: 0.5rem;
+  --radius-button: var(--radius);
+
+  /* Brand button tokens (overridden by StoreBrandTheme) */
+  --btn-bg: var(--primary);
+  --btn-fg: var(--primary-foreground);
+  --btn-hover-bg: var(--primary-hover);
+  --btn-border: transparent;
+
+  /*
+   * Two type roles. The UI face is a system constant so craft stays consistent
+   * across every store; the display face is a merchant token so they can have a
+   * voice in headlines without being able to break a control.
+   */
+  --font-brand: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-brand);
+  --font-mono:
+    ui-monospace, "SF Mono", "Cascadia Mono", "Liberation Mono", monospace;
+
+  /*
+   * Elevation — three levels, two of them for overlays. Content is always
+   * level 0: no shadow, no border. Separation is space and rule.
+   */
+  --elev-raise: 0 1px 2px rgb(28 25 23 / 0.04), 0 0 0 1px rgb(28 25 23 / 0.03);
+  --elev-drawer: 0 16px 48px -12px rgb(28 25 23 / 0.22);
+
+  /*
+   * Weight — one easing for everything: quick departure, long settle. Motion
+   * exists to explain a state change, never to decorate one.
+   */
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --dur-tap: 120ms;
+  --dur-move: 220ms;
+  --dur-drawer: 320ms;
+
+  --sidebar: var(--surface);
+  --sidebar-foreground: var(--text-primary);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: var(--surface-muted);
+  --sidebar-accent-foreground: var(--text-primary);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--primary);
+
+  /* Typography scale — fluid: mobile floor → desktop ceiling */
+  --font-size-display: clamp(2rem, 6vw, 3.5rem);
+  --font-size-hero: var(--font-size-display);
+  --font-size-page-title: clamp(1.5rem, 4vw, 2.25rem);
+  --font-size-section-title: clamp(1.25rem, 2.5vw, 1.75rem);
+  --font-size-card-title: 1.25rem;
+  --font-size-body: 1rem;
+  --font-size-caption: 0.875rem;
+  --font-size-small: 0.75rem;
+  --font-size-eyebrow: 0.75rem;
+
+  /* Vertical rhythm between bands — the primary premium dial */
+  --band-gap: 1rem;
+  /* Deprecated alias; prefer --band-gap. */
+  --section-gap: var(--band-gap);
+
+  /*
+   * Chrome rhythm. The ratio between these two is the single strongest premium
+   * signal in the system: tight inside a group, generous between groups. They
+   * are tokens rather than ad-hoc spacing so the ratio cannot drift page by
+   * page — footer, account rows, cart and checkout all inherit it from here.
+   */
+  --group-gap: 1.5rem;
+  /* Mobile value. 60px between zones is proportionally enormous on a 390px
+   * screen; the desktop override below restores the reference's rhythm. */
+  --zone-gap: 2.5rem;
+  /* Trailing space after a footer's last line, before the page ends. */
+  --footer-tail: 1rem;
+  /* One label + control + gap unit in a long form. */
+  --field-row: 3.75rem;
+
+  /*
+   * The hover pill behind nav items. Ink at low alpha rather than a named grey,
+   * so it stays correct against any merchant paper and in dark mode.
+   */
+  --nav-hover: color-mix(in oklab, var(--text-primary) 6%, transparent);
+
+  /*
+   * Storefront chrome width — nearly full viewport on modern desktops.
+   * 1800px cap stops the bar from feeling infinite on ultra-wide monitors;
+   * inline padding (24–40px) keeps logo and account on the true edges of the
+   * usable chrome, not floating inside a 1152/1280 “content column”.
+   */
+  --chrome-max: 112.5rem;
+  --chrome-pad: 1.5rem;
+  /* Page bands share chrome width so gutters match the header/footer. */
+  --content-max: var(--chrome-max);
+  --content-pad: var(--chrome-pad);
+
+  /*
+   * The mobile bottom nav is fixed over the viewport, so the last element in
+   * the document must reserve room for it. Expressed once here because getting
+   * it wrong does not look like a spacing bug — it silently makes the final
+   * links unreachable.
+   */
+  /* Bottom tab bar removed — keep token for safe-area + any sticky chrome. */
+  --bottom-nav-h: 0px;
+  /*
+   * env() needs an explicit fallback here. Without one the calc() is invalid at
+   * computed-value time on any browser not reporting an inset, the whole
+   * declaration is dropped, and the clearance silently becomes zero.
+   */
+  --bottom-nav-clearance: calc(
+    var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px)
+  );
+
+  /* Overlay for text on photography — keeps AA contrast on any image */
+  --scrim: linear-gradient(
+    to top,
+    rgb(0 0 0 / 0.5) 0%,
+    rgb(0 0 0 / 0.28) 45%,
+    rgb(0 0 0 / 0) 100%
+  );
+  /*
+   * Applied to the copy block itself, not the whole image: contrast then holds
+   * regardless of hero height, image brightness, or how long the headline is.
+   */
+  --scrim-copy: linear-gradient(
+    to top,
+    rgb(0 0 0 / 0.7) 0%,
+    rgb(0 0 0 / 0.64) 78%,
+    rgb(0 0 0 / 0) 100%
+  );
+  --on-image: #ffffff;
+  /*
+   * Ground for a frame that carries --on-image copy but has no photograph.
+   * Constant across themes because the white copy on it is constant too —
+   * deriving it from --text-primary would turn white-on-dark into
+   * white-on-white the moment dark mode inverted the palette.
+   */
+  --image-absent: #26221f;
+  --on-image-muted: rgb(255 255 255 / 0.86);
+
+  /* Spacing system: 8px base */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 1rem;
+  --space-4: 1.5rem;
+  --space-5: 2rem;
+  --space-6: 2.5rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+}
+
+/*
+ * Dark is the same system inverted, not a second design. Ink becomes paper, so
+ * the primary action stays a near-monochrome block rather than turning blue.
+ */
+.dark {
+  --background: #131211;
+  --surface: #1b1918;
+  --surface-muted: #262322;
+  --text-primary: #f5f3f0;
+  /* 6.19:1 on --surface-muted */
+  --text-secondary: #a8a29e;
+  --border: #35312f;
+  --rule: #35312f;
+  --primary: #f5f3f0;
+  --primary-hover: #e2ded9;
+  --primary-foreground: #131211;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --error: #fca5a5;
+  --info: #67e8f9;
+
+  --elev-raise: 0 1px 2px rgb(0 0 0 / 0.4), 0 0 0 1px rgb(245 243 240 / 0.06);
+  --elev-drawer: 0 16px 48px -12px rgb(0 0 0 / 0.6);
+
+  --foreground: var(--text-primary);
+  --card: var(--surface);
+  --card-foreground: var(--text-primary);
+  --popover: var(--surface);
+  --popover-foreground: var(--text-primary);
+  --secondary: var(--surface-muted);
+  --secondary-foreground: var(--text-primary);
+  --muted: var(--surface-muted);
+  --muted-foreground: var(--text-secondary);
+  --accent: var(--surface-muted);
+  --accent-foreground: var(--text-primary);
+  --destructive: var(--error);
+  --input: var(--border);
+  --ring: var(--primary);
+
+  --sidebar: var(--surface);
+  --sidebar-foreground: var(--text-primary);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: var(--surface-muted);
+  --sidebar-accent-foreground: var(--text-primary);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--primary);
 }
 
 @theme inline {
+  --font-heading: var(--font-display);
+  --font-display: var(--font-display);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-error: var(--error);
+  --color-info: var(--info);
+  --color-primary-hover: var(--primary-hover);
+
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-rule: var(--rule);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* 8px spacing system (UI Context) — prefer these over arbitrary values */
+  --spacing-1: 0.25rem;
+  --spacing-2: 0.5rem;
+  --spacing-3: 1rem;
+  --spacing-4: 1.5rem;
+  --spacing-5: 2rem;
+  --spacing-6: 2.5rem;
+  --spacing-7: 3rem;
+  --spacing-8: 4rem;
+
+  --shadow-raise: var(--elev-raise);
+  --shadow-drawer: var(--elev-drawer);
+
+  --ease-brand: var(--ease);
+
+  --text-display: var(--font-size-display);
+  --text-display--line-height: 1.04;
+  --text-display--letter-spacing: -0.02em;
+  --text-hero: var(--font-size-hero);
+  --text-hero--line-height: 1.06;
+  --text-page-title: var(--font-size-page-title);
+  --text-page-title--line-height: 1.15;
+  --text-section-title: var(--font-size-section-title);
+  --text-section-title--line-height: 1.2;
+  --text-card-title: var(--font-size-card-title);
+  --text-body: var(--font-size-body);
+  --text-caption: var(--font-size-caption);
+  --text-small: var(--font-size-small);
+  /* The Rule's label. Never used for body copy. */
+  --text-eyebrow: var(--font-size-eyebrow);
+  --text-eyebrow--line-height: 1.2;
+  --text-eyebrow--letter-spacing: 0.1em;
+  --text-eyebrow--font-weight: 500;
+
+  --color-on-image: var(--on-image);
+  --color-on-image-muted: var(--on-image-muted);
+  --color-image-absent: var(--image-absent);
+  --color-nav-hover: var(--nav-hover);
+  --max-width-chrome: var(--chrome-max);
+  --max-width-content: var(--content-max);
+  --spacing-chrome: var(--chrome-pad);
+  --spacing-content: var(--content-pad);
 }
 
-@media (prefers-color-scheme: dark) {
+/* Desktop bands and zones breathe more than mobile ones. */
+@media (min-width: 768px) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --band-gap: 1.5rem;
+    --zone-gap: 3.75rem;
+    --chrome-pad: 2rem;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@media (min-width: 1280px) {
+  :root {
+    --chrome-pad: 2.5rem;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    @apply antialiased;
+    font-family: var(
+      --font-brand,
+      var(--font-sans),
+      ui-sans-serif,
+      system-ui,
+      sans-serif
+    );
+  }
+
+  body {
+    @apply bg-background text-foreground min-h-dvh;
+  }
+
+  /*
+   * Money and quantities never reflow as they change. Cheap to do, and the
+   * difference between figures that feel dependable and figures that jitter.
+   */
+  [data-numeric] {
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Commerce Spotlight — rotation cues (countdown bar + ticker handoff). */
+@keyframes spotlight-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes spotlight-ticker-in {
+  from {
+    opacity: 0;
+    transform: translateY(110%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes reviews-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes newsletter-success-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.35rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Hero presence — quiet temporal cues (motion-safe only in components). */
+@keyframes hero-image-drift {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.04);
+  }
+}
+
+@keyframes hero-copy-settle {
+  from {
+    opacity: 0;
+    transform: translateY(0.35rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes hero-scroll-cue {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+
+/* Sign-in editorial motion — quiet, intentional presence */
+@keyframes signin-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes signin-copy-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.6rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes signin-orb-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(1.5%, -2%, 0) scale(1.04);
+  }
+}
+
+@keyframes signin-orb-drift-alt {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-2%, 1.5%, 0) scale(1.03);
+  }
+}
+
+@keyframes signin-glow-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    opacity: 0.85;
+    transform: translate3d(2%, -1%, 0) scale(1.06);
+  }
+}
+
+.auth-enter {
+  opacity: 0;
+  animation: signin-copy-in 520ms var(--ease) both;
+}
+
+@keyframes lounge-float-a {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -8px, 0);
+  }
+}
+
+@keyframes lounge-float-b {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0) rotate(-1.5deg);
+  }
+}
+
+@keyframes lounge-float-c {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(2px, -10px, 0);
+  }
+}
+
+@keyframes lounge-slide {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(6px, -2px, 0);
+  }
+}
+
+@keyframes lounge-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 0.85;
+  }
+}
+
+/* Tiny, almost-alive widget motions — not balloon float */
+@keyframes lounge-drift-up {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -5px, 0);
+  }
+}
+
+@keyframes lounge-drift-up-slow {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(1px, -7px, 0);
+  }
+}
+
+@keyframes lounge-slide-left {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-6px, 1px, 0);
+  }
+}
+
+@keyframes lounge-tilt-soft {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(2deg);
+  }
+}
+
+@keyframes lounge-pulse-soft {
+  0%,
+  92%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  96% {
+    transform: scale(1.03);
+    opacity: 0.92;
+  }
+}
+
+@keyframes lounge-sparkle {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.7;
+    transform: scale(1.15);
+  }
+}
+
+@keyframes lounge-particle {
+  0%,
+  100% {
+    opacity: 0.15;
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    opacity: 0.55;
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+@keyframes lounge-drift-a {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(4%, -3%, 0);
+  }
+}
+
+@keyframes lounge-drift-b {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-3%, 4%, 0);
+  }
+}
+
+@keyframes lounge-widget-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.lounge-grain {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+  mix-blend-mode: overlay;
+}
+
+.lounge-vignette {
+  background: radial-gradient(
+    ellipse 75% 70% at 50% 45%,
+    transparent 40%,
+    rgb(0 0 0 / 0.45) 100%
+  );
+}
+
+.lounge-widget-enter {
+  opacity: 0;
+  animation: lounge-widget-enter 700ms var(--ease) both;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .signin-orb-a {
+    animation: signin-orb-drift 18s var(--ease) infinite;
+  }
+  .signin-orb-b {
+    animation: signin-orb-drift-alt 22s var(--ease) infinite;
+  }
+  .signin-orb-c {
+    animation: signin-orb-drift 26s var(--ease) infinite;
+  }
+  .signin-glow {
+    animation: signin-glow-pulse 10s var(--ease) infinite;
+  }
+
+  .lounge-float-a {
+    animation: lounge-float-a 7.5s var(--ease) infinite;
+  }
+
+  .lounge-float-b {
+    animation: lounge-float-b 8.5s var(--ease) infinite;
+  }
+
+  .lounge-float-c {
+    animation: lounge-float-c 9s var(--ease) infinite;
+  }
+
+  .lounge-slide {
+    animation: lounge-slide 6.5s var(--ease) infinite;
+  }
+
+  .lounge-pulse {
+    animation: lounge-pulse 3.2s var(--ease) infinite;
+  }
+
+  .lounge-drift-up {
+    animation: lounge-drift-up 9s var(--ease) infinite;
+  }
+
+  .lounge-drift-up-slow {
+    animation: lounge-drift-up-slow 11s var(--ease) infinite;
+  }
+
+  .lounge-slide-left {
+    animation: lounge-slide-left 10s var(--ease) infinite;
+  }
+
+  .lounge-tilt-soft {
+    animation: lounge-tilt-soft 12s var(--ease) infinite;
+  }
+
+  .lounge-pulse-soft {
+    animation: lounge-pulse-soft 8s var(--ease) infinite;
+  }
+
+  .lounge-sparkle {
+    animation: lounge-sparkle 4s var(--ease) infinite;
+  }
+
+  .lounge-sparkle-delay {
+    animation: lounge-sparkle 5s var(--ease) 1.2s infinite;
+  }
+
+  .lounge-particle {
+    animation: lounge-particle 7s var(--ease) infinite;
+  }
+
+  .lounge-drift-a {
+    animation: lounge-drift-a 14s var(--ease) infinite;
+  }
+
+  .lounge-drift-b {
+    animation: lounge-drift-b 18s var(--ease) infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .signin-orb-a,
+  .signin-orb-b,
+  .signin-orb-c,
+  .signin-glow,
+  .lounge-float-a,
+  .lounge-float-b,
+  .lounge-float-c,
+  .lounge-slide,
+  .lounge-pulse,
+  .lounge-drift-up,
+  .lounge-drift-up-slow,
+  .lounge-slide-left,
+  .lounge-tilt-soft,
+  .lounge-pulse-soft,
+  .lounge-sparkle,
+  .lounge-sparkle-delay,
+  .lounge-particle,
+  .lounge-drift-a,
+  .lounge-drift-b,
+  .lounge-widget-enter {
+    animation: none;
+  }
+
+  .auth-enter,
+  .lounge-widget-enter {
+    opacity: 1;
+    transform: none;
+  }
+
+  .lounge-mouse-glow {
+    display: none;
+  }
 }

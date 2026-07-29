@@ -1,0 +1,1189 @@
+// Commerce OS — Prisma schema
+// Identity + Catalog + Media + Inventory + Cart. Other commerce domains deferred.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum StoreRole {
+  OWNER
+  MANAGER
+  MARKETING
+  INVENTORY
+  CUSTOMER_SUPPORT
+  STAFF
+  CUSTOMER
+}
+
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+/// Deployment store — white-label: one store per client deployment.
+model Store {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships        StoreMembership[]
+  products           Product[]
+  categories         Category[]
+  mediaAssets        MediaAsset[]
+  warehouses         Warehouse[]
+  inventoryItems     InventoryItem[]
+  inventoryMovements InventoryMovement[]
+  carts              Cart[]
+  orders             Order[]
+  invoices           Invoice[]
+  customerAddresses  CustomerAddress[]
+  customerPreferences CustomerPreference[]
+  shipments          Shipment[]
+  homepage           Homepage?
+  bannerBoard        BannerBoard?
+  spotlightBoard     SpotlightBoard?
+  promotions         Promotion[]
+  coupons            Coupon[]
+  navigationMenus    NavigationMenu[]
+  brandTheme         StoreBrandTheme?
+  settings           StoreSettings?
+  notifications      Notification[]
+
+  @@map("stores")
+}
+
+/// Authenticated user — Better Auth identity + commerce profile fields.
+model User {
+  id            String    @id @default(cuid())
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false)
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  /// Profile / commerce fields (Better Auth additionalFields).
+  firstName String?
+  lastName  String?
+  phone     String?
+
+  sessions  Session[]
+  accounts  Account[]
+
+  membership    StoreMembership?
+  carts         Cart[]
+  orders        Order[]
+  addresses     CustomerAddress[]
+  preferences   CustomerPreference?
+  notifications Notification[]
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verifications")
+}
+
+/// Every authenticated user belongs to one store (Architecture Context).
+model StoreMembership {
+  id        String    @id @default(cuid())
+  userId    String    @unique
+  storeId   String
+  role      StoreRole @default(CUSTOMER)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId])
+  @@map("store_memberships")
+}
+
+/// Catalog product — owned by a store.
+model Product {
+  id          String        @id @default(cuid())
+  storeId     String
+  name        String
+  slug        String
+  description String?
+  status      ProductStatus @default(DRAFT)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  store      Store             @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  variants   ProductVariant[]
+  images     ProductImage[]
+  categories ProductCategory[]
+  media      MediaAsset[]
+  cartItems  CartItem[]
+
+  @@unique([storeId, slug])
+  @@index([storeId, status])
+  @@index([storeId, name])
+  @@map("products")
+}
+
+/// Sellable variant of a product (price in minor currency units).
+model ProductVariant {
+  id              String   @id @default(cuid())
+  productId       String
+  name            String   @default("Default")
+  sku             String?
+  priceAmount     Int
+  compareAtAmount Int?
+  isDefault       Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  product         Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
+  inventoryItems  InventoryItem[]
+  cartItems       CartItem[]
+
+  @@index([productId])
+  @@index([sku])
+  @@map("product_variants")
+}
+
+/// Product image — thin catalog join; binary lives in object storage via MediaAsset.
+model ProductImage {
+  id           String   @id @default(cuid())
+  productId    String
+  mediaAssetId String   @unique
+  url          String
+  storageKey   String
+  alt          String?
+  sortOrder    Int      @default(0)
+  isPrimary    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  product    Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  mediaAsset MediaAsset @relation(fields: [mediaAssetId], references: [id], onDelete: Cascade)
+
+  @@index([productId, sortOrder])
+  @@map("product_images")
+}
+
+/// Nested catalog category — soft-deletable, store-scoped.
+model Category {
+  id               String    @id @default(cuid())
+  storeId          String
+  parentId         String?
+  name             String
+  slug             String
+  description      String?
+  isActive         Boolean   @default(true)
+  sortOrder        Int       @default(0)
+  imageUrl         String?
+  imageStorageKey  String?
+  imageAlt         String?
+  deletedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  store    Store             @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  parent   Category?         @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children Category[]        @relation("CategoryTree")
+  products ProductCategory[]
+  media    MediaAsset[]
+
+  @@unique([storeId, slug])
+  @@index([storeId, deletedAt])
+  @@index([storeId, parentId, sortOrder])
+  @@index([storeId, isActive])
+  @@map("categories")
+}
+
+/// Many-to-many: products belong to multiple categories.
+model ProductCategory {
+  id         String   @id @default(cuid())
+  productId  String
+  categoryId String
+  createdAt  DateTime @default(now())
+
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, categoryId])
+  @@index([categoryId])
+  @@map("product_categories")
+}
+
+enum MediaEntityType {
+  PRODUCT
+  CATEGORY
+  STORE
+}
+
+enum MediaVariantKind {
+  ORIGINAL
+  THUMBNAIL
+  SMALL
+  MEDIUM
+  LARGE
+}
+
+/// Media asset metadata — files live in object storage only.
+model MediaAsset {
+  id               String          @id @default(cuid())
+  storeId          String
+  entityType       MediaEntityType
+  productId        String?
+  categoryId       String?
+  alt              String?
+  originalFilename String?
+  mimeType         String
+  byteSize         Int
+  width            Int?
+  height           Int?
+  sortOrder        Int             @default(0)
+  isPrimary        Boolean         @default(false)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  store        Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  product      Product?       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  category     Category?      @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  variants     MediaVariant[]
+  productImage ProductImage?
+
+  @@index([storeId, entityType, productId, sortOrder])
+  @@index([storeId, entityType, categoryId, sortOrder])
+  @@map("media_assets")
+}
+
+/// Responsive / optimised derivatives of a media asset.
+model MediaVariant {
+  id         String           @id @default(cuid())
+  assetId    String
+  kind       MediaVariantKind
+  storageKey String
+  url        String
+  width      Int?
+  height     Int?
+  byteSize   Int
+  mimeType   String
+  createdAt  DateTime         @default(now())
+
+  asset MediaAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([assetId, kind])
+  @@index([storageKey])
+  @@map("media_variants")
+}
+
+enum InventoryMovementType {
+  ADJUSTMENT
+  RECEIPT
+  SALE
+  RESERVE
+  RELEASE
+  RETURN
+  TRANSFER_IN
+  TRANSFER_OUT
+}
+
+/// Physical location for stock — default warehouse now; multi-warehouse later.
+model Warehouse {
+  id        String   @id @default(cuid())
+  storeId   String
+  code      String
+  name      String
+  isDefault Boolean  @default(false)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  store Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  items InventoryItem[]
+
+  @@unique([storeId, code])
+  @@index([storeId, isDefault])
+  @@map("warehouses")
+}
+
+/// Stock levels for a variant at a warehouse — Inventory owns quantities.
+model InventoryItem {
+  id                String   @id @default(cuid())
+  storeId           String
+  warehouseId       String
+  variantId         String
+  onHand            Int      @default(0)
+  reserved          Int      @default(0)
+  lowStockThreshold Int?
+  trackInventory    Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  store     Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  warehouse Warehouse           @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  variant   ProductVariant      @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  movements InventoryMovement[]
+
+  @@unique([warehouseId, variantId])
+  @@index([storeId, variantId])
+  @@index([storeId, onHand])
+  @@map("inventory_items")
+}
+
+/// Immutable stock history — every quantity change is recorded.
+model InventoryMovement {
+  id              String                @id @default(cuid())
+  storeId         String
+  inventoryItemId String
+  type            InventoryMovementType
+  quantityChange  Int
+  onHandAfter     Int
+  reservedAfter   Int
+  reason          String?
+  referenceType   String?
+  referenceId     String?
+  createdByUserId String?
+  createdAt       DateTime              @default(now())
+
+  store Store         @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  item  InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
+
+  @@index([inventoryItemId, createdAt])
+  @@index([storeId, createdAt])
+  @@index([referenceType, referenceId])
+  @@map("inventory_movements")
+}
+
+/// Shopping cart — guest (guestToken) or logged-in (userId), store-scoped.
+model Cart {
+  id         String   @id @default(cuid())
+  storeId    String
+  userId     String?
+  guestToken String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  store Store      @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user  User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items CartItem[]
+
+  @@unique([storeId, userId])
+  @@unique([storeId, guestToken])
+  @@index([storeId])
+  @@map("carts")
+}
+
+/// Cart line — one row per variant; quantity updates in place.
+model CartItem {
+  id        String   @id @default(cuid())
+  cartId    String
+  productId String
+  variantId String
+  quantity  Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  cart    Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, variantId])
+  @@index([cartId])
+  @@index([variantId])
+  @@map("cart_items")
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PAID
+  FULFILLING
+  SHIPPED
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  REFUNDED
+  NOT_REQUIRED
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  VOID
+}
+
+/// Customer order — price snapshots at placement; payment captured later.
+model Order {
+  id                   String        @id @default(cuid())
+  storeId              String
+  userId               String?
+  orderNumber          String
+  status               OrderStatus   @default(PENDING_PAYMENT)
+  paymentStatus        PaymentStatus @default(PENDING)
+  paymentProvider      String?
+  paymentIntentId      String?
+  currency             String        @default("INR")
+  subtotalAmount       Int
+  shippingAmount       Int
+  taxAmount            Int
+  discountAmount       Int           @default(0)
+  couponCode           String?
+  promotionId          String?
+  promotionName        String?
+  totalAmount          Int
+  shippingMethodId     String
+  shippingMethodLabel  String
+  email                String
+  phone                String?
+  shippingFullName     String
+  shippingLine1        String
+  shippingLine2        String?
+  shippingCity         String
+  shippingState        String
+  shippingPostalCode   String
+  shippingCountry      String        @default("IN")
+  billingSameAsShipping Boolean      @default(true)
+  billingFullName      String?
+  billingLine1         String?
+  billingLine2         String?
+  billingCity          String?
+  billingState         String?
+  billingPostalCode    String?
+  billingCountry       String?
+  customerNote         String?
+  estimatedDaysMin     Int?
+  estimatedDaysMax     Int?
+  estimatedDeliveryMinAt DateTime?
+  estimatedDeliveryMaxAt DateTime?
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  store     Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user      User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+  items     OrderItem[]
+  invoice   Invoice?
+  shipment  Shipment?
+  trackingEvents OrderTrackingEvent[]
+  promotionRedemption PromotionRedemption?
+
+  @@unique([storeId, orderNumber])
+  @@index([storeId, createdAt])
+  @@index([storeId, status])
+  @@index([userId])
+  @@index([email])
+  @@index([promotionId])
+  @@map("orders")
+}
+
+/// Order line with immutable price / name snapshots.
+model OrderItem {
+  id              String   @id @default(cuid())
+  orderId         String
+  productId       String
+  variantId       String
+  productName     String
+  productSlug     String
+  variantName     String
+  sku             String?
+  quantity        Int
+  unitPriceAmount Int
+  lineTotalAmount Int
+  imageUrl        String?
+  createdAt       DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([variantId])
+  @@map("order_items")
+}
+
+/// Immutable commercial invoice snapshot — issued when an order is paid.
+model Invoice {
+  id               String        @id @default(cuid())
+  storeId          String
+  orderId          String        @unique
+  invoiceNumber    String
+  status           InvoiceStatus @default(ISSUED)
+  currency         String        @default("INR")
+  subtotalAmount   Int
+  shippingAmount   Int
+  taxAmount        Int
+  discountAmount   Int           @default(0)
+  totalAmount      Int
+  billingFullName  String
+  billingLine1     String
+  billingLine2     String?
+  billingCity      String
+  billingState     String
+  billingPostalCode String
+  billingCountry   String
+  customerEmail    String
+  issuedAt         DateTime      @default(now())
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  store Store         @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  order Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  lines InvoiceLine[]
+
+  @@unique([storeId, invoiceNumber])
+  @@index([storeId, issuedAt])
+  @@map("invoices")
+}
+
+model InvoiceLine {
+  id              String @id @default(cuid())
+  invoiceId       String
+  description     String
+  sku             String?
+  quantity        Int
+  unitPriceAmount Int
+  lineTotalAmount Int
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+  @@map("invoice_lines")
+}
+
+enum ShipmentStatus {
+  PENDING
+  LABEL_CREATED
+  PICKED_UP
+  IN_TRANSIT
+  OUT_FOR_DELIVERY
+  DELIVERED
+  FAILED
+  RETURNED
+  CANCELLED
+}
+
+enum TrackingEventSource {
+  ORDER
+  SHIPMENT
+  COURIER
+  SYSTEM
+}
+
+/// Shipment for an order — courier adapters map into this model.
+/// MVP is 1:1 with Order; split shipments can add more rows later.
+model Shipment {
+  id                   String         @id @default(cuid())
+  storeId              String
+  orderId              String         @unique
+  provider             String         @default("manual")
+  carrier              String?
+  trackingNumber       String?
+  trackingUrl          String?
+  status               ShipmentStatus @default(PENDING)
+  externalShipmentId   String?
+  estimatedDeliveryMinAt DateTime?
+  estimatedDeliveryMaxAt DateTime?
+  shippedAt            DateTime?
+  deliveredAt          DateTime?
+  lastSyncedAt         DateTime?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  store  Store                @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  order  Order                @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  events OrderTrackingEvent[]
+
+  @@index([storeId, status])
+  @@index([trackingNumber])
+  @@map("shipments")
+}
+
+/// Unified order + shipment timeline (courier-ready).
+model OrderTrackingEvent {
+  id          String               @id @default(cuid())
+  storeId     String
+  orderId     String
+  shipmentId  String?
+  code        String
+  title       String
+  description String?
+  source      TrackingEventSource  @default(SYSTEM)
+  occurredAt  DateTime             @default(now())
+  createdAt   DateTime             @default(now())
+
+  order    Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  shipment Shipment? @relation(fields: [shipmentId], references: [id], onDelete: SetNull)
+
+  @@index([orderId, occurredAt])
+  @@index([shipmentId])
+  @@map("order_tracking_events")
+}
+
+/// Saved customer address book entry (store-scoped).
+model CustomerAddress {
+  id                String   @id @default(cuid())
+  storeId           String
+  userId            String
+  label             String?
+  fullName          String
+  line1             String
+  line2             String?
+  city              String
+  state             String
+  postalCode        String
+  country           String   @default("IN")
+  phone             String?
+  isDefaultShipping Boolean  @default(false)
+  isDefaultBilling  Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, storeId])
+  @@index([storeId])
+  @@map("customer_addresses")
+}
+
+/// Per-customer account preferences (1:1 with User).
+model CustomerPreference {
+  id                 String   @id @default(cuid())
+  storeId            String
+  userId             String   @unique
+  marketingEmails    Boolean  @default(false)
+  orderEmails        Boolean  @default(true)
+  smsUpdates         Boolean  @default(false)
+  inAppOrders        Boolean  @default(true)
+  inAppMarketing     Boolean  @default(true)
+  whatsappUpdates    Boolean  @default(false)
+  adminOrderAlerts   Boolean  @default(true)
+  preferredLocale    String   @default("en-IN")
+  preferredCurrency  String   @default("INR")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([storeId])
+  @@map("customer_preferences")
+}
+
+enum HomepageSectionType {
+  HERO
+  FEATURED_PRODUCTS
+  CATEGORIES
+  PROMO
+  TESTIMONIALS
+}
+
+/// One homepage per store — draft sections + published snapshot.
+model Homepage {
+  id               String    @id @default(cuid())
+  storeId          String    @unique
+  publishedAt      DateTime?
+  publishedPayload Json?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  store    Store             @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  sections HomepageSection[]
+
+  @@map("homepages")
+}
+
+model HomepageSection {
+  id         String              @id @default(cuid())
+  homepageId String
+  type       HomepageSectionType
+  sortOrder  Int                 @default(0)
+  enabled    Boolean             @default(true)
+  content    Json
+  createdAt  DateTime            @default(now())
+  updatedAt  DateTime            @updatedAt
+
+  homepage Homepage @relation(fields: [homepageId], references: [id], onDelete: Cascade)
+
+  @@index([homepageId, sortOrder])
+  @@map("homepage_sections")
+}
+
+enum BannerPlacement {
+  HOMEPAGE_TOP
+  HOMEPAGE_MID
+  GLOBAL
+}
+
+/// One banner board per store — draft banners + published snapshot.
+model BannerBoard {
+  id               String    @id @default(cuid())
+  storeId          String    @unique
+  publishedAt      DateTime?
+  publishedPayload Json?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  store   Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  banners Banner[]
+
+  @@map("banner_boards")
+}
+
+model Banner {
+  id              String          @id @default(cuid())
+  bannerBoardId   String
+  /// Internal label for business owners.
+  name            String
+  headline        String?
+  subheadline     String?
+  desktopImageUrl String
+  mobileImageUrl  String?
+  alt             String?
+  ctaLabel        String?
+  ctaHref         String?
+  placement       BannerPlacement @default(HOMEPAGE_TOP)
+  sortOrder       Int             @default(0)
+  enabled         Boolean         @default(true)
+  startsAt        DateTime?
+  endsAt          DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  bannerBoard BannerBoard @relation(fields: [bannerBoardId], references: [id], onDelete: Cascade)
+
+  @@index([bannerBoardId, sortOrder])
+  @@index([bannerBoardId, placement, sortOrder])
+  @@map("banners")
+}
+
+/// Who a spotlight message is meant for — evaluated at render time, not hardcoded.
+enum SpotlightAudience {
+  EVERYONE
+  FIRST_VISIT
+  RETURNING
+  HAS_CART
+  EMPTY_CART
+  WEEKEND
+  WEEKDAY
+}
+
+/// Commerce Spotlight — emotional hook strip under the navbar (not a banner image).
+model SpotlightBoard {
+  id               String    @id @default(cuid())
+  storeId          String    @unique
+  /// Auto-rotate interval in milliseconds (6000–8000 typical).
+  rotationMs       Int       @default(7000)
+  publishedAt      DateTime?
+  publishedPayload Json?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  store Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  items SpotlightItem[]
+
+  @@map("spotlight_boards")
+}
+
+model SpotlightItem {
+  id              String            @id @default(cuid())
+  spotlightBoardId String
+  /// Internal label for merchants.
+  name            String
+  /// Small uppercase label — WELCOME OFFER, FLASH SALE, etc.
+  eyebrow         String?
+  headline        String
+  description     String?
+  ctaLabel        String?
+  ctaHref         String?
+  iconKey         String?
+  /// Hex or token key (ink | paper | muted | accent).
+  backgroundTone  String            @default("muted")
+  textTone        String            @default("ink")
+  audience        SpotlightAudience @default(EVERYONE)
+  /// Higher priority wins when multiple audiences match.
+  priority        Int               @default(0)
+  sortOrder       Int               @default(0)
+  enabled         Boolean           @default(true)
+  startsAt        DateTime?
+  endsAt          DateTime?
+  /// When true, description area can show a live countdown to endsAt.
+  showCountdown   Boolean           @default(false)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  spotlightBoard SpotlightBoard @relation(fields: [spotlightBoardId], references: [id], onDelete: Cascade)
+
+  @@index([spotlightBoardId, sortOrder])
+  @@index([spotlightBoardId, priority, sortOrder])
+  @@map("spotlight_items")
+}
+
+/// Commercial discount engine — Promotion is the umbrella for coupons and future campaigns.
+enum PromotionStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  ARCHIVED
+}
+
+enum DiscountType {
+  PERCENT
+  FIXED
+}
+
+enum PromotionKind {
+  COUPON
+  AUTOMATIC
+}
+
+enum PromotionTargetType {
+  ALL
+  PRODUCT
+  CATEGORY
+}
+
+model Promotion {
+  id                String          @id @default(cuid())
+  storeId           String
+  name              String
+  description       String?
+  kind              PromotionKind   @default(COUPON)
+  status            PromotionStatus @default(DRAFT)
+  discountType      DiscountType
+  /// PERCENT: basis points (1500 = 15%). FIXED: minor currency units.
+  discountValue     Int
+  maxDiscountAmount Int?
+  startsAt          DateTime?
+  endsAt            DateTime?
+  usageLimit        Int?
+  usageCount        Int             @default(0)
+  perCustomerLimit  Int?
+  minSubtotalAmount Int?
+  stackable         Boolean         @default(false)
+  priority          Int             @default(0)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  store       Store                 @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  coupon      Coupon?
+  targets     PromotionTarget[]
+  redemptions PromotionRedemption[]
+
+  @@index([storeId, status])
+  @@index([storeId, startsAt, endsAt])
+  @@map("promotions")
+}
+
+model Coupon {
+  id          String   @id @default(cuid())
+  storeId     String
+  promotionId String   @unique
+  /// Normalized uppercase code unique per store.
+  code        String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  store     Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  promotion Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, code])
+  @@index([storeId])
+  @@map("coupons")
+}
+
+model PromotionTarget {
+  id          String              @id @default(cuid())
+  promotionId String
+  targetType  PromotionTargetType
+  productId   String?
+  categoryId  String?
+  createdAt   DateTime            @default(now())
+
+  promotion Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+
+  @@index([promotionId])
+  @@index([productId])
+  @@index([categoryId])
+  @@map("promotion_targets")
+}
+
+model PromotionRedemption {
+  id             String   @id @default(cuid())
+  storeId        String
+  promotionId    String
+  orderId        String   @unique
+  userId         String?
+  couponCode     String?
+  discountAmount Int
+  createdAt      DateTime @default(now())
+
+  promotion Promotion @relation(fields: [promotionId], references: [id], onDelete: Restrict)
+  order     Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, promotionId])
+  @@index([userId, promotionId])
+  @@map("promotion_redemptions")
+}
+
+enum NavigationPlacement {
+  HEADER
+  FOOTER
+  MOBILE
+}
+
+/// One menu per placement per store — draft items + published snapshot.
+model NavigationMenu {
+  id               String              @id @default(cuid())
+  storeId          String
+  placement        NavigationPlacement
+  publishedAt      DateTime?
+  publishedPayload Json?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  store Store            @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  items NavigationItem[]
+
+  @@unique([storeId, placement])
+  @@map("navigation_menus")
+}
+
+model NavigationItem {
+  id           String   @id @default(cuid())
+  menuId       String
+  parentId     String?
+  label        String
+  href         String
+  sortOrder    Int      @default(0)
+  visible      Boolean  @default(true)
+  openInNewTab Boolean  @default(false)
+  /// Optional Lucide icon key for mobile nav (e.g. "home", "shopping-cart").
+  iconKey      String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  menu     NavigationMenu   @relation(fields: [menuId], references: [id], onDelete: Cascade)
+  parent   NavigationItem?  @relation("NavTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children NavigationItem[] @relation("NavTree")
+
+  @@index([menuId, sortOrder])
+  @@index([parentId, sortOrder])
+  @@map("navigation_items")
+}
+
+enum BrandButtonStyle {
+  SOLID
+  SOFT
+  OUTLINE
+}
+
+/// Per-store white-label theme — persisted tokens override platform CSS defaults.
+model StoreBrandTheme {
+  id                String           @id @default(cuid())
+  storeId           String           @unique
+  displayName       String?
+  tagline           String?
+  primary           String?
+  primaryHover      String?
+  background        String?
+  surface           String?
+  surfaceMuted      String?
+  textPrimary       String?
+  textSecondary     String?
+  border            String?
+  primaryForeground String?
+  fontFamily        String           @default("geist")
+  radiusRem         Float            @default(0.5)
+  buttonRadiusRem   Float            @default(0.5)
+  buttonStyle       BrandButtonStyle @default(SOLID)
+  logoUrl           String?
+  faviconUrl        String?
+  metaTitle         String?
+  metaDescription   String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@map("store_brand_themes")
+}
+
+/// Operational store settings — business, contact, commerce, email (owner-facing).
+model StoreSettings {
+  id        String @id @default(cuid())
+  storeId   String @unique
+
+  /// Business / legal
+  legalName    String?
+  tradeName    String?
+  gstin        String?
+  addressLine1 String?
+  addressLine2 String?
+  city         String?
+  region       String?
+  postalCode   String?
+  countryCode  String? @default("IN")
+
+  /// Contact
+  supportEmail String?
+  supportPhone String?
+  whatsappPhone String?
+
+  /// Hours — { mon: { open: "09:00", close: "18:00", closed: false }, ... }
+  businessHours Json?
+
+  /// Social — { instagram, facebook, twitter, youtube, linkedin, website }
+  socialLinks Json?
+
+  /// Tax overrides (null = checkout.config defaults)
+  taxRateBps   Int?
+  taxLabel     String?
+  taxInclusive Boolean?
+
+  /// Shipping owner controls
+  freeShippingMinAmount   Int?
+  defaultShippingMethodId String?
+  shippingOriginPostalCode String?
+  /// { [methodId]: { enabled: boolean, amountMinor?: number } }
+  shippingMethodOverrides Json?
+
+  /// Regional
+  currency String?
+  timezone String?
+  locale   String?
+
+  /// Email
+  orderNotifyEmail  String?
+  fromEmailDisplay  String?
+  fromEmailAddress  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@map("store_settings")
+}
+
+enum NotificationAudience {
+  CUSTOMER
+  ADMIN
+}
+
+enum NotificationCategory {
+  ORDER
+  MARKETING
+  ADMIN
+  SYSTEM
+}
+
+enum NotificationChannel {
+  EMAIL
+  IN_APP
+  SMS
+  WHATSAPP
+}
+
+enum NotificationDeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+/// In-app + multi-channel notification record.
+model Notification {
+  id        String                @id @default(cuid())
+  storeId   String
+  userId    String?
+  audience  NotificationAudience
+  category  NotificationCategory
+  type      String
+  title     String
+  body      String
+  href      String?
+  readAt    DateTime?
+  metadata  Json?
+  createdAt DateTime              @default(now())
+
+  store      Store                   @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user       User?                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries NotificationDelivery[]
+
+  @@index([storeId, userId, createdAt])
+  @@index([storeId, audience, createdAt])
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+/// Per-channel delivery attempt (email / SMS / WhatsApp / in-app).
+model NotificationDelivery {
+  id             String                      @id @default(cuid())
+  notificationId String
+  channel        NotificationChannel
+  status         NotificationDeliveryStatus  @default(PENDING)
+  providerId     String?
+  externalId     String?
+  recipient      String?
+  error          String?
+  sentAt         DateTime?
+  createdAt      DateTime                    @default(now())
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@index([notificationId])
+  @@index([channel, status])
+  @@map("notification_deliveries")
+}
+

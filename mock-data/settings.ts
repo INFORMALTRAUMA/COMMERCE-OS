@@ -1,0 +1,67 @@
+import { DEMO_BRAND } from "./constants";
+
+export const storeSettings = {
+  legalName: DEMO_BRAND.legalName,
+  tradeName: DEMO_BRAND.name,
+  gstin: DEMO_BRAND.gstin,
+  supportEmail: DEMO_BRAND.supportEmail,
+  supportPhone: DEMO_BRAND.supportPhone,
+  orderNotifyEmail: DEMO_BRAND.orderNotifyEmail,
+  addressLine1: DEMO_BRAND.address.line1,
+  addressLine2: DEMO_BRAND.address.line2,
+  city: DEMO_BRAND.address.city,
+  region: DEMO_BRAND.address.state,
+  postalCode: DEMO_BRAND.address.postalCode,
+  countryCode: DEMO_BRAND.address.country,
+  currency: DEMO_BRAND.currency,
+  timezone: DEMO_BRAND.timezone,
+  locale: DEMO_BRAND.locale,
+  taxRateBps: 0,
+  taxLabel: "GST",
+  taxInclusive: true,
+  freeShippingMinAmount: 299_900,
+  defaultShippingMethodId: "standard",
+  shippingMethodOverrides: {
+    standard: { enabled: true, amountMinor: 4_900 },
+    express: { enabled: true, amountMinor: 14_900 },
+    pickup: { enabled: true, amountMinor: 0 },
+  },
+  businessHours: {
+    mon: { open: "10:00", close: "19:00", closed: false },
+    tue: { open: "10:00", close: "19:00", closed: false },
+    wed: { open: "10:00", close: "19:00", closed: false },
+    thu: { open: "10:00", close: "19:00", closed: false },
+    fri: { open: "10:00", close: "19:00", closed: false },
+    sat: { open: "11:00", close: "17:00", closed: false },
+    sun: { open: "00:00", close: "00:00", closed: true },
+  },
+  socialLinks: {
+    instagram: "https://instagram.com/kilnandcotton",
+    pinterest: "https://pinterest.com/kilnandcotton",
+    website: "https://kilnandcotton.in",
+  },
+} as const;
+
+/** Demo store runs the platform default "Ink" palette. */
+export const brandTheme = {
+  displayName: DEMO_BRAND.name,
+  tagline: DEMO_BRAND.tagline,
+  primary: "#1C1917",
+  primaryHover: "#38332F",
+  background: "#FBFAF8",
+  surface: "#FFFFFF",
+  surfaceMuted: "#F2F0ED",
+  textPrimary: "#1C1917",
+  textSecondary: "#57534E",
+  border: "#E7E3DE",
+  primaryForeground: "#FBFAF8",
+  fontFamily: "ui",
+  radiusRem: 0.5,
+  buttonRadiusRem: 0.5,
+  buttonStyle: "SOLID" as const,
+  logoUrl: null,
+  faviconUrl: null,
+  metaTitle: `${DEMO_BRAND.name} — ${DEMO_BRAND.tagline}`,
+  metaDescription:
+    "Handcrafted ceramics, stonewashed linen, and warm lighting for Indian homes.",
+} as const;

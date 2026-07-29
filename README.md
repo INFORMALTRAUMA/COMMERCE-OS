@@ -1,36 +1,51 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Commerce OS
 
-## Getting Started
+Premium white-label e-commerce platform for small and medium businesses.
 
-First, run the development server:
+> Business owners should manage their business—not depend on their developer.
+
+## Documentation
+
+All project documentation lives in [`/docs`](./docs). Start with:
+
+- [Project Overview](./docs/project-overview.md)
+- [Architecture](./docs/architecture.md)
+- [Code Standards](./docs/code-standards.md)
+- [UI Context](./docs/ui-context.md)
+- [Progress Tracker](./docs/progress-tracker.md)
+- [Foundation Decisions](./docs/foundation-decisions.md)
+
+## Stack
+
+Next.js (App Router) · TypeScript · Tailwind CSS · shadcn/ui · Better Auth · Prisma · PostgreSQL · Pino · TanStack Query · Zod
+
+## Getting started
 
 ```bash
+cp .env.example .env.local
+# Fill DATABASE_URL and BETTER_AUTH_SECRET
+npm install
+npm run db:generate
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Scripts
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Script | Purpose |
+|--------|---------|
+| `npm run dev` | Local development |
+| `npm run build` | Production build |
+| `npm run lint` | ESLint |
+| `npm run format` | Prettier |
+| `npm run typecheck` | TypeScript |
+| `npm run db:generate` | Generate Prisma client |
+| `npm run db:migrate` | Run migrations |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Architecture boundaries
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `app/` — routing, layouts, pages, route handlers only
+- `features/` — business capabilities
+- `components/` — reusable UI (no database access)
+- `lib/` — shared utilities (no business rules)
+- `config/` — env, flags, constants
+- `docs/` — source of truth
